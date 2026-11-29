@@ -14,4 +14,7 @@ as expected with the GIL.
 
 My pull request: https://github.com/norouzi-UPC/parallel-image-convolution/pull/4
 
-Review I did: To be added (Wenyuan's Numba PR).
+Review I did: Reviewed and approved Wenyuan's Numba PR
+https://github.com/norouzi-UPC/parallel-image-convolution/pull/5 . Checked that
+convolve_numba uses prange(2, H - 2) for the rows, that image_energy_numba uses
+prange(H) for the sum of squares, and that only her functions and note were changed.
