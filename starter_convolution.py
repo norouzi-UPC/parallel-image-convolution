@@ -109,11 +109,17 @@ def convolve_threads(
 ) -> np.ndarray:
     """Run row-chunked 5x5 convolution across `num_workers` Python threads."""
     out = np.zeros_like(img)
-    # TODO (Milestone 2):
-    #   1. Split interior rows [2, H - 2) using `make_row_chunks`
-    #   2. Spawn `num_workers` `threading.Thread` objects targeting `convolve_row_range`
-    #   3. Start all threads, join all threads, and return `out`
-    raise NotImplementedError("Implement convolve_threads")
+    H, W = img.shape
+    chunks = make_row_chunks(num_workers, start_row=2, end_row=H - 2)
+    threads = [
+        threading.Thread(target=convolve_row_range, args=(img, kernel, out, start, end))
+        for start, end in chunks
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return out
 
 
 # ==============================================================================
