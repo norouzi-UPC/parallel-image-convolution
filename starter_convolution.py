@@ -154,12 +154,10 @@ def convolve_multiprocessing_shm(
 # ==============================================================================
 if NUMBA_AVAILABLE:
     @njit(parallel=True)
-    def convolve_numba(img: np.ndarray, kernel: np.ndarray) -> np.ndarray:
-        """Parallel 5x5 convolution using Numba `prange` across rows."""
+    def convolve_numba(img, kernel):
         H, W = img.shape
         out = np.zeros((H, W), dtype=np.float64)
-        # TODO (Milestone 3B): Parallelize the outer row loop using `prange(2, H - 2)`
-        for r in range(2, H - 2):
+        for r in prange(2, H - 2):
             for c in range(2, W - 2):
                 acc = 0.0
                 for dr in range(-2, 3):
@@ -168,18 +166,15 @@ if NUMBA_AVAILABLE:
                 out[r, c] = acc
         return out
 
+
     @njit(parallel=True)
-    def image_energy_numba(out: np.ndarray) -> float:
-        """Parallel reduction computing sum_{r,c} out[r, c]^2."""
+    def image_energy_numba(out):
         H, W = out.shape
         total = 0.0
-        # TODO (Milestone 3B): Parallelize with `prange(H)` (Numba auto-reduces `total += ...`)
-        for r in range(H):
+        for r in prange(H):
             for c in range(W):
                 total += out[r, c] * out[r, c]
         return total
-
-
 # ==============================================================================
 # OPTIONAL BONUS (+15 pts): Non-Obvious Parallelism (256-Bin Brightness Histogram)
 # ==============================================================================
