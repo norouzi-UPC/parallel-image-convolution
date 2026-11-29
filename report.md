@@ -4,10 +4,10 @@ Team: MohammadJavad, Aland, Hamed and Wenyuan.
 
 ## Computer and method
 
-- Computer / CPU: To be completed.
-- Operating system: To be completed.
-- Python and Numba versions: To be completed.
-- Number of measurements: To be completed.
+- Computer / CPU: Intel Core i7-13800H, 14 cores and 20 logical processors.
+- Operating system: Windows 11.
+- Python and Numba versions: Python 3.14.2; Numba: 0.68.1.
+- Number of measurements: Sequential Python: 3 runs, median reported.
 
 The input images are 600x800 and 1600x2400. We use the supplied 5x5 edge kernel. The outer two-pixel frame stays zero. Numba is warmed up before timing. Process times include starting and joining the workers, shared-memory setup and cleanup.
 
@@ -17,7 +17,7 @@ Use measurements from the same computer for all methods in each comparison table
 
 | Method | Time (s) | Sequential Python time / this time |
 | --- | --- | --- |
-| Sequential Python | To be completed | 1.00 |
+| Sequential Python | 2.504324 | 1.00 |
 | Python threads: 1 | To be completed | To be completed |
 | Python threads: 4 | To be completed | To be completed |
 | SharedMemory processes: 1 | To be completed | To be completed |
@@ -32,6 +32,9 @@ Use measurements from the same computer for all methods in each comparison table
 | Numba, small image | To be completed |
 | Numba, large image | To be completed |
 
+![Sequential edge-detection result](baseline_result.png)
+
+
 ## Large image: Numba
 
 | Threads | Time (s) | Energy |
@@ -41,19 +44,39 @@ Use measurements from the same computer for all methods in each comparison table
 
 ## Explanation
 
-Why do the convolution workers not need a lock? To be completed.
+Why do the convolution workers not need a lock? 
 
-Why do Python threads give little speedup for these loops? To be completed.
+Each worker reads the input image and writes to its own output rows. 
+The output rows do not overlap, so two workers never write to the same pixel.
+This means that no lock is needed for the convolution.
 
-How do processes and SharedMemory help? To be completed.
+Why do Python threads give little speedup for these loops? 
 
-What does Numba change, and how does the energy reduction work? To be completed.
+Most of the calculation is done in Python loops. In standard CPython,
+the GIL prevents several threads from executing these Python loops at
+the same time. Extra threads also add some overhead, so they may give
+little speedup.
+
+How do processes and SharedMemory help? 
+
+Separate processes can run the calculations at the same time on
+different CPU cores. SharedMemory lets them access the same input and
+output arrays without sending a separate copy of the full image to
+each worker. Starting the processes and managing shared memory also
+take time.
+
+What does Numba change, and how does the energy reduction work? 
+
+Numba compiles the loops into machine code. With prange, different
+threads can process different rows. For the energy calculation, the
+threads calculate partial sums of the squared pixel values. These
+partial sums are then added together.
 
 Speedup over pure Python includes the benefit of compiled code. We use one versus four Numba threads to discuss native parallel scaling.
 
 ## Checks
 
-- Sequential row chunks match the baseline: To be completed.
+- Sequential row chunks match the baseline: Passed.
 - Thread, process and Numba outputs match the baseline: To be completed.
 - One-thread and four-thread Numba outputs match on the large image: To be completed.
 - Energy agrees with `np.sum(out * out)`: To be completed.
