@@ -85,8 +85,6 @@ Speedup over pure Python includes the benefit of compiled code. We use one versu
 
 ## Optional histogram bonus
 
-## Optional histogram bonus
-
 We ran each method three times on `small_image.png`, which has 480,000
 pixels. The parallel runs used four processes. The table shows the median
 time and the pixel count from each run.
