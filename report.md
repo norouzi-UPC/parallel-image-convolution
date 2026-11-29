@@ -85,6 +85,26 @@ Speedup over pure Python includes the benefit of compiled code. We use one versu
 
 ## Optional histogram bonus
 
-Status: Not started.
+We ran each method three times on `small_image.png`, which has 480,000
+pixels. The parallel runs used four processes. The table shows the median
+time and the pixel count from each run.
 
-If attempted, add sequential, broken, locked and private times and counts. Explain lost updates, lock contention and private worker histograms. Otherwise remove this section from the final report.
+| Method | Median time (s) | Counts in runs 1, 2 and 3 |
+| --- | ---: | --- |
+| Sequential | 0.134776 | 480,000 / 480,000 / 480,000 |
+| Shared without a lock | 0.469966 | 479,117 / 478,775 / 479,163 |
+| Shared with a lock | 3.055245 | 480,000 / 480,000 / 480,000 |
+| Private histograms | 0.504199 | 480,000 / 480,000 / 480,000 |
+
+The unlocked version missed 883, 1,225 and 837 pixels. When two workers
+read the same bin count and both write back an incremented value, one
+increment is lost.
+
+The locked and private versions matched the sequential result in all
+256 bins. The lock makes workers take turns updating the shared counts.
+With private histograms, each worker counts its own rows and we add the
+four histograms at the end.
+
+The private version took about one sixth of the locked version's time.
+The sequential version was fastest on this image. The parallel timings
+include starting the workers and setting up and cleaning up shared memory.
