@@ -23,6 +23,7 @@ from __future__ import annotations
 import multiprocessing as mp
 import threading
 import time
+from contextlib import ExitStack
 from multiprocessing import Lock, Process, shared_memory
 import numpy as np
 
@@ -201,37 +202,119 @@ def histogram_sequential(img: np.ndarray) -> np.ndarray:
     return hist
 
 
-def histogram_mp_broken(img: np.ndarray, num_workers: int = 4) -> np.ndarray:
-    """Optional Bonus Part 1 (5 pts): Unsynchronized shared `hist[256]` in SharedMemory.
+def _histogram_worker(
+    image_name,
+    histogram_name,
+    image_shape,
+    image_dtype,
+    histogram_shape,
+    rows,
+    worker_id,
+    lock,
+):
+    with ExitStack() as cleanup:
+        image_memory = shared_memory.SharedMemory(name=image_name)
+        cleanup.callback(image_memory.close)
+        histogram_memory = shared_memory.SharedMemory(name=histogram_name)
+        cleanup.callback(histogram_memory.close)
 
-    Spawn `num_workers` processes over row chunks [0, H) that increment a shared
-    `hist[b] += 1` WITHOUT any lock. Observe that `hist.sum() < H * W` (lost updates!).
-    """
-    # TODO (Optional Bonus Part 1): Implement unsynchronized multi-process histogram
-    raise NotImplementedError("Optional Bonus Part 1: Implement histogram_mp_broken")
+        image = np.ndarray(image_shape, dtype=image_dtype, buffer=image_memory.buf)
+        histogram = np.ndarray(
+            histogram_shape, dtype=np.int64, buffer=histogram_memory.buf
+        )
+        first_row, last_row = rows
+        pixels = image[first_row:last_row]
+
+        if histogram.ndim == 2:
+            histogram[worker_id] = histogram_sequential(pixels)
+            return
+
+        for row in pixels:
+            for value in row:
+                bin_number = max(0, min(255, int(value * 255.0)))
+                if lock is None:
+                    histogram[bin_number] += 1
+                else:
+                    with lock:
+                        histogram[bin_number] += 1
+
+
+def _histogram_multiprocessing(img, num_workers, *, private=False, locked=False):
+    img = np.ascontiguousarray(img)
+    chunks = make_row_chunks(num_workers, 0, img.shape[0])
+    histogram_shape = (num_workers, 256) if private else (256,)
+    histogram_bytes = int(np.prod(histogram_shape)) * np.dtype(np.int64).itemsize
+
+    with ExitStack() as cleanup:
+        image_memory = shared_memory.SharedMemory(
+            create=True, size=max(1, img.nbytes)
+        )
+        cleanup.callback(image_memory.unlink)
+        cleanup.callback(image_memory.close)
+        histogram_memory = shared_memory.SharedMemory(
+            create=True, size=histogram_bytes
+        )
+        cleanup.callback(histogram_memory.unlink)
+        cleanup.callback(histogram_memory.close)
+
+        image = np.ndarray(img.shape, dtype=img.dtype, buffer=image_memory.buf)
+        image[:] = img
+        histogram = np.ndarray(
+            histogram_shape, dtype=np.int64, buffer=histogram_memory.buf
+        )
+        histogram.fill(0)
+
+        lock = Lock() if locked else None
+        workers = []
+        try:
+            for worker_id, rows in enumerate(chunks):
+                worker = Process(
+                    target=_histogram_worker,
+                    args=(
+                        image_memory.name,
+                        histogram_memory.name,
+                        img.shape,
+                        img.dtype,
+                        histogram_shape,
+                        rows,
+                        worker_id,
+                        lock,
+                    ),
+                )
+                worker.start()
+                workers.append(worker)
+
+            for worker in workers:
+                worker.join()
+                if worker.exitcode != 0:
+                    raise RuntimeError(
+                        f"Histogram worker failed with exit code {worker.exitcode}"
+                    )
+
+            if private:
+                return histogram.sum(axis=0)
+            return histogram.copy()
+        finally:
+            for worker in workers:
+                if worker.is_alive():
+                    worker.terminate()
+                    worker.join()
+                worker.close()
+
+
+def histogram_mp_broken(img: np.ndarray, num_workers: int = 4) -> np.ndarray:
+    """Count into one shared histogram without a lock."""
+    return _histogram_multiprocessing(img, num_workers)
 
 
 def histogram_mp_locked(img: np.ndarray, num_workers: int = 4) -> np.ndarray:
-    """Optional Bonus Part 2 (5 pts): Shared `hist[256]` protected by `multiprocessing.Lock`.
-
-    Pass a `Lock()` to each worker so `with lock: hist[b] += 1` is atomic.
-    Verify `np.array_equal(hist, ref_hist)` and measure the lock contention slowdown!
-    """
-    # TODO (Optional Bonus Part 2): Implement lock-protected multi-process histogram
-    raise NotImplementedError("Optional Bonus Part 2: Implement histogram_mp_locked")
+    """Count into one shared histogram protected by a lock."""
+    return _histogram_multiprocessing(img, num_workers, locked=True)
 
 
 def histogram_mp_private(img: np.ndarray, num_workers: int = 4) -> np.ndarray:
-    """Optional Bonus Part 3 (5 pts): Lock-free privatization across `num_workers` processes.
-
-    Each worker allocates a private `local_hist = np.zeros(256, dtype=np.int64)`,
-    counts its assigned rows with ZERO locks, and copies its 256-bin result into
-    row `worker_id` of a SharedMemory array of shape `(num_workers, 256)`.
-    The main process sums across `axis=0` after joining all workers.
-    """
-    # TODO (Optional Bonus Part 3): Implement lock-free privatized multi-process histogram
-    raise NotImplementedError("Optional Bonus Part 3: Implement histogram_mp_private")
-
+    """Count each row chunk separately and add the histograms."""
+    return _histogram_multiprocessing(img, num_workers, private=True)
 
 # ==============================================================================
 # MAIN BENCHMARK & SELF-VERIFICATION HARNESS
