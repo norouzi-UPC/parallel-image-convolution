@@ -2,9 +2,9 @@
 
 Part: Numba convolution and energy reduction.
 
-What I changed: To be completed.
+What I changed: I added the Numba row loops and energy reduction.
 
-Checks I ran: To be completed.
+Checks I ran: One and four threads matched the sequential result. The energy matched the NumPy sum.
 
 My pull request: To be completed.
 
