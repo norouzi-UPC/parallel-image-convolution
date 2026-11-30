@@ -7,7 +7,7 @@ Team: MohammadJavad, Aland, Hamed and Wenyuan.
 - Computer / CPU: Intel Core i7-13800H, 14 cores and 20 logical processors.
 - Operating system: Windows 11.
 - Python and Numba versions: Python 3.14.2; Numba: 0.68.1.
-- Number of measurements: Sequential Python: 3 runs, median reported.
+- Number of measurements: 3 runs per method.
 
 We used the supplied 5×5 edge kernel on the 600×800 and 1600×2400 images.
 We ran the script three times and report the median time for each method.
@@ -70,7 +70,7 @@ as fast as sequential Python.
 
 Numba compiles the loops into machine code. With `prange`, the threads
 process different rows. Each thread sums squared pixel values, then the
-partial sums are added. The speedup over Python includes compilation.
+partial sums are added. The speedup over Python reflects the benefit of compiled code.
 The one- and four-thread Numba runs show how the compiled code scales.
 
 ## Checks
