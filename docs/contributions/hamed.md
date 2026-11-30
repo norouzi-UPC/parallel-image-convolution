@@ -11,6 +11,6 @@
    stayed zero. Both shared-memory blocks were released after a normal run
    and after a forced worker error.
 
-   My pull request: PASTE_PR_LINK_HERE
+   My pull request: (https://github.com/norouzi-UPC/parallel-image-convolution/pull/6)
 
-   Review I did: Pending.
+   Review I did: I reviewed the SharedMemory timings and correctness checks in [PR #8]
