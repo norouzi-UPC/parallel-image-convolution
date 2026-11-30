@@ -125,36 +125,70 @@ def convolve_threads(
 # ==============================================================================
 # MILESTONE 3A (30 pts): Multiprocessing + Zero-Copy SharedMemory
 # ==============================================================================
-def _mp_shm_worker(
-    shm_img_name: str,
-    shm_out_name: str,
-    shape: tuple[int, int],
-    kernel: np.ndarray,
-    r_start: int,
-    r_end: int,
-) -> None:
-    """Worker process: attaches to existing SharedMemory buffers and computes slice."""
-    # TODO (Milestone 3A):
-    #   1. Attach to `shm_img_name` and `shm_out_name` via `shared_memory.SharedMemory(name=...)`
-    #   2. Wrap buffers as NumPy arrays with `np.ndarray(shape, dtype=np.float64, buffer=shm.buf)`
-    #   3. Call `convolve_row_range(img_view, kernel, out_view, r_start, r_end)`
-    #   4. Always call `shm.close()` in a `finally:` block!
-    raise NotImplementedError("Implement _mp_shm_worker")
+def _run_processes(processes):
+    """Wait for workers and stop with an error if a worker failed."""
+    started = []
+    try:
+        for process in processes:
+            process.start()
+            started.append(process)
+        for process in started:
+            process.join()
+        for process in started:
+            if process.exitcode != 0:
+                raise RuntimeError(f"Worker failed with exit code {process.exitcode}")
+    finally:
+        for process in started:
+            if process.is_alive():
+                process.terminate()
+            process.join()
 
 
-def convolve_multiprocessing_shm(
-    img: np.ndarray, kernel: np.ndarray, num_workers: int = 4
-) -> np.ndarray:
-    """Run row-chunked 5x5 convolution across `num_workers` processes using SharedMemory."""
-    # TODO (Milestone 3A):
-    #   1. Allocate `shm_img` and `shm_out` with `shared_memory.SharedMemory(create=True, size=img.nbytes)`
-    #   2. Copy `img` into `shm_img` and zero-initialize `shm_out`
-    #   3. Spawn `num_workers` `Process` objects targeting `_mp_shm_worker`
-    #   4. Start and join all processes, copy result out of `shm_out`, and clean up
-    #      (`close()` AND `unlink()`) in a `finally:` block!
-    raise NotImplementedError("Implement convolve_multiprocessing_shm")
+def _mp_shm_worker(shm_img_name, shm_out_name, shape, kernel, r_start, r_end):
+    blocks = []
+    try:
+        shm_img = shared_memory.SharedMemory(name=shm_img_name)
+        blocks.append(shm_img)
+        shm_out = shared_memory.SharedMemory(name=shm_out_name)
+        blocks.append(shm_out)
+        img = np.ndarray(shape, dtype=np.float64, buffer=shm_img.buf)
+        out = np.ndarray(shape, dtype=np.float64, buffer=shm_out.buf)
+        convolve_row_range(img, kernel, out, r_start, r_end)
+    finally:
+        for block in blocks:
+            block.close()
 
 
+def convolve_multiprocessing_shm(img, kernel, num_workers=4):
+    img = np.ascontiguousarray(img, dtype=np.float64)
+    chunks = make_row_chunks(num_workers, 2, img.shape[0] - 2)
+    context = mp.get_context("spawn")
+    blocks = []
+    try:
+        shm_img = shared_memory.SharedMemory(create=True, size=img.nbytes)
+        blocks.append(shm_img)
+        shm_out = shared_memory.SharedMemory(create=True, size=img.nbytes)
+        blocks.append(shm_out)
+        img_view = np.ndarray(img.shape, dtype=np.float64, buffer=shm_img.buf)
+        out_view = np.ndarray(img.shape, dtype=np.float64, buffer=shm_out.buf)
+        img_view[:] = img
+        out_view.fill(0.0)
+
+        processes = []
+        for r0, r1 in chunks:
+            process = context.Process(
+                target=_mp_shm_worker,
+                args=(shm_img.name, shm_out.name, img.shape, kernel, r0, r1),
+            )
+            processes.append(process)
+        _run_processes(processes)
+        return out_view.copy()
+    finally:
+        for block in blocks:
+            try:
+                block.close()
+            finally:
+                block.unlink()
 # ==============================================================================
 # MILESTONE 3B (25 pts): Native OpenMP-Style SMP with Numba (`prange`)
 # ==============================================================================
