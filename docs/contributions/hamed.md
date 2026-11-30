@@ -13,4 +13,4 @@
 
    My pull request: (https://github.com/norouzi-UPC/parallel-image-convolution/pull/6)
 
-   Review I did: I reviewed the SharedMemory timings and correctness checks in [PR #8]
+   Review I did: I reviewed the SharedMemory timings and correctness checks in [PR #8].
