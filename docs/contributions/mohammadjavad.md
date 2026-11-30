@@ -17,4 +17,4 @@ My pull request:
 - [PR #2](https://github.com/norouzi-UPC/parallel-image-convolution/pull/2) — Sequential baseline and report
 - [PR #3](https://github.com/norouzi-UPC/parallel-image-convolution/pull/3) — Histogram bonus
 
-Review I did: To be completed.
+Review I did: I tested Hamed's SharedMemory code in [PR #6](https://github.com/norouzi-UPC/parallel-image-convolution/pull/6). I ran the benchmark three times on Windows. The outputs with 1 and 4 processes matched the sequential result in every run. I [posted the results in the PR conversation](https://github.com/norouzi-UPC/parallel-image-convolution/pull/6#issuecomment-7291188421).
